@@ -76,7 +76,7 @@ export interface AppState {
   deleteColumn: (columnIndex: number) => void
 }
 
-export type WorkspaceTab = 'chart' | 'spreadsheet'
+export type WorkspaceTab = 'chart' | 'spreadsheet' | 'analysis'
 
 type HistoryStateKey =
   | 'dataset' | 'xVar' | 'yVar' | 'groupVar' | 'labelVar' | 'sizeVar' | 'shapeVar'
@@ -107,7 +107,7 @@ function snapshotFields(state: AppState, fields: Partial<AppState>): HistorySnap
 }
 
 function emptyHistory(): HistoryStacks {
-  return { chart: [], spreadsheet: [] }
+  return { chart: [], spreadsheet: [], analysis: [] }
 }
 
 function refreshVariable(variable: Dataset['variables'][number], rows: Dataset['rows']) {
@@ -202,8 +202,8 @@ export const useAppStore = create<AppState>((set, get) => {
   chartSplit: 58,
   undoStack: emptyHistory(),
   redoStack: emptyHistory(),
-  undoKey: { chart: null, spreadsheet: null },
-  undoAt: { chart: 0, spreadsheet: 0 },
+  undoKey: { chart: null, spreadsheet: null, analysis: null },
+  undoAt: { chart: 0, spreadsheet: 0, analysis: 0 },
   historySelection: null,
   setActiveTab: (activeTab) => set({ activeTab }),
   setDataset: (dataset) => {
@@ -228,8 +228,8 @@ export const useAppStore = create<AppState>((set, get) => {
       columnWidths: {},
       undoStack: emptyHistory(),
       redoStack: emptyHistory(),
-      undoKey: { chart: null, spreadsheet: null },
-      undoAt: { chart: 0, spreadsheet: 0 },
+      undoKey: { chart: null, spreadsheet: null, analysis: null },
+      undoAt: { chart: 0, spreadsheet: 0, analysis: 0 },
       historySelection: null,
     })
   },

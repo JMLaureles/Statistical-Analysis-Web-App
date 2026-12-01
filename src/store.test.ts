@@ -24,7 +24,18 @@ describe('workspace history', () => {
     store.undo('spreadsheet')
 
     expect(useAppStore.getState().dataset?.rows).toBe(importedRows)
-    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [] })
+    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [], analysis: [] })
+  })
+
+  it('supports an independent analysis workspace history', () => {
+    const store = useAppStore.getState()
+    store.setActiveTab('analysis')
+    store.undo('analysis')
+    store.redo('analysis')
+
+    expect(useAppStore.getState().activeTab).toBe('analysis')
+    expect(useAppStore.getState().undoStack.analysis).toEqual([])
+    expect(useAppStore.getState().redoStack.analysis).toEqual([])
   })
 
   it('resets both workspace histories when a new dataset is imported', () => {
@@ -34,7 +45,7 @@ describe('workspace history', () => {
     const imported = sampleDataset()
     store.setDataset(imported)
 
-    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [] })
+    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [], analysis: [] })
     store.undo('chart')
     store.undo('spreadsheet')
     expect(useAppStore.getState().dataset).toBe(imported)

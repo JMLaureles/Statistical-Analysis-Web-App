@@ -1,11 +1,8 @@
 import Papa from 'papaparse'
 import type { DataFilter, Dataset, Variable } from '../types'
+import { isMissing } from './values'
 
-const missingValues = new Set(['', 'na', 'n/a', 'null', 'nan', 'undefined'])
-
-export function isMissing(value: unknown) {
-  return value == null || missingValues.has(String(value).trim().toLowerCase())
-}
+export { isMissing } from './values'
 
 export function detectVariable(name: string, rows: Record<string, unknown>[]): Variable {
   let valueCount = 0
