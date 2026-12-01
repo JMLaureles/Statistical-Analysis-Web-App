@@ -5,6 +5,7 @@ import {
   calculateCorrelationTrendline,
   CORRELATION_ANALYSIS_ID,
   CORRELATION_METHODS,
+  CATEGORICAL_ANALYSIS_IDS,
   DEFAULT_DESCRIPTIVE_PERCENTILES,
   DESCRIPTIVE_STATISTICS_ID,
   descriptiveStatisticsAnalysis,
@@ -26,6 +27,7 @@ import { DescriptiveStatisticsPlot } from './DescriptiveStatisticsPlot'
 import { RegressionDiagnosticsPlot } from './RegressionDiagnosticsPlot'
 import { GroupComparisonPlot } from './GroupComparisonPlot'
 import type { ComparisonPlotGroup } from './GroupComparisonPlot'
+import { CategoricalPlot } from './CategoricalPlot'
 
 const availableAnalyses = analysisRegistry.list()
 const analysisOptions = availableAnalyses.length > 0
@@ -90,27 +92,36 @@ function describeCorrelation(coefficient: number, method: CorrelationMethod): st
   return `This is a ${strength} ${direction} ${relationship} association by a common descriptive guide.`
 }
 
-function ResultsTable({ title, table }: {
+function ResultsTable({ title, table, maxRows, maxColumns }: {
   title: string
   table: NonNullable<AnalysisResult['tables']>[number]
+  maxRows?: number
+  maxColumns?: number
 }) {
+  const columns = maxColumns === undefined ? table.columns : table.columns.slice(0, maxColumns)
+  const rows = maxRows === undefined ? table.rows : table.rows.slice(0, maxRows)
   return (
     <div className="regression-table-section">
       <h4>{title}</h4>
       <table className="analysis-results-table">
         <thead>
-          <tr>{table.columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr>
         </thead>
         <tbody>
-          {table.rows.map((row, rowIndex) => (
+          {rows.map((row, rowIndex) => (
             <tr key={`${title}-${rowIndex}`}>
-              {table.columns.map((column) => (
+              {columns.map((column) => (
                 <td key={column.key}>{formatValue(row[column.key] ?? null)}</td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
+      {(rows.length < table.rows.length || columns.length < table.columns.length) && (
+        <p className="categorical-table-note">
+          Showing {rows.length} of {table.rows.length} rows and {columns.length} of {table.columns.length} columns. Calculations include every category.
+        </p>
+      )}
     </div>
   )
 }
@@ -127,6 +138,11 @@ export function StatisticalAnalysisWorkspace() {
   const [groupingVariable, setGroupingVariable] = useState('')
   const [firstMeasurement, setFirstMeasurement] = useState('')
   const [secondMeasurement, setSecondMeasurement] = useState('')
+  const [categoricalVariable, setCategoricalVariable] = useState('')
+  const [contingencyRowVariable, setContingencyRowVariable] = useState('')
+  const [contingencyColumnVariable, setContingencyColumnVariable] = useState('')
+  const [expectedDistribution, setExpectedDistribution] = useState('')
+  const [equalProportions, setEqualProportions] = useState(false)
   const [percentiles, setPercentiles] = useState(defaultPercentiles)
   const [correlationMethod, setCorrelationMethod] = useState<CorrelationMethod>('pearson')
   const [showTrendline, setShowTrendline] = useState(false)
@@ -168,6 +184,17 @@ export function StatisticalAnalysisWorkspace() {
   const selectedSecondMeasurement = numericVariables.some((item) => item.name === secondMeasurement && item.name !== selectedFirstMeasurement)
     ? secondMeasurement
     : numericVariables.find((item) => item.name !== selectedFirstMeasurement)?.name ?? ''
+  const selectedCategoricalVariable = categoryVariables.some((item) => item.name === categoricalVariable)
+    ? categoricalVariable
+    : categoryVariables[0]?.name ?? ''
+  const selectedContingencyRowVariable = categoryVariables.some((item) => item.name === contingencyRowVariable)
+    ? contingencyRowVariable
+    : categoryVariables[0]?.name ?? ''
+  const selectedContingencyColumnVariable = categoryVariables.some(
+    (item) => item.name === contingencyColumnVariable && item.name !== selectedContingencyRowVariable,
+  )
+    ? contingencyColumnVariable
+    : categoryVariables.find((item) => item.name !== selectedContingencyRowVariable)?.name ?? ''
   const selectedPredictorVariables = predictorVariables.filter(
     (name) => numericVariables.some((item) => item.name === name) && name !== selectedDependentVariable,
   )
@@ -181,6 +208,9 @@ export function StatisticalAnalysisWorkspace() {
     .some((id) => id === currentAnalysis.id)
   const isGroupComparisonAnalysis = Object.values(GROUP_COMPARISON_IDS).some((id) => id === currentAnalysis.id)
     || isNonparametricAnalysis
+  const isCategoricalAnalysis = currentAnalysis.category === 'categorical'
+  const isGoodnessOfFitAnalysis = currentAnalysis.id === CATEGORICAL_ANALYSIS_IDS.goodnessOfFit
+  const isFisherExactAnalysis = currentAnalysis.id === CATEGORICAL_ANALYSIS_IDS.fisherExact
   const isWilcoxonAnalysis = currentAnalysis.id === NONPARAMETRIC_GROUP_COMPARISON_IDS.wilcoxon
   const isKruskalWallisAnalysis = currentAnalysis.id === NONPARAMETRIC_GROUP_COMPARISON_IDS.kruskalWallis
   const isPairedComparison = currentAnalysis.id === GROUP_COMPARISON_IDS.pairedT || isWilcoxonAnalysis
@@ -192,14 +222,22 @@ export function StatisticalAnalysisWorkspace() {
         ? isPairedComparison
           ? JSON.stringify({ first: selectedFirstMeasurement, second: selectedSecondMeasurement })
           : JSON.stringify({ value: selectedGroupValue, group: selectedGroupingVariable })
-        : JSON.stringify({ value: selectedVariable })
+        : isCategoricalAnalysis
+          ? isGoodnessOfFitAnalysis
+            ? JSON.stringify({ category: selectedCategoricalVariable })
+            : JSON.stringify({ rows: selectedContingencyRowVariable, columns: selectedContingencyColumnVariable })
+          : JSON.stringify({ value: selectedVariable })
   const selectedParametersKey = isCorrelationAnalysis
     ? JSON.stringify({ method: correlationMethod })
     : isRegressionAnalysis
       ? '{}'
       : isGroupComparisonAnalysis
         ? '{}'
-        : JSON.stringify({ percentiles })
+        : isCategoricalAnalysis
+          ? isGoodnessOfFitAnalysis
+            ? JSON.stringify({ expectedDistribution, equalProportions })
+            : '{}'
+          : JSON.stringify({ percentiles })
   const currentResult = completedAnalysis
     && completedAnalysis.datasetIdentity === datasetIdentity
     && completedAnalysis.analysisId === currentAnalysis.id
@@ -296,7 +334,11 @@ export function StatisticalAnalysisWorkspace() {
           ? isPairedComparison
             ? { first: [selectedFirstMeasurement], second: [selectedSecondMeasurement] }
             : { value: [selectedGroupValue], group: [selectedGroupingVariable] }
-          : { value: [selectedVariable] }
+          : isCategoricalAnalysis
+            ? isGoodnessOfFitAnalysis
+              ? { category: [selectedCategoricalVariable] }
+              : { rows: [selectedContingencyRowVariable], columns: [selectedContingencyColumnVariable] }
+            : { value: [selectedVariable] }
     if (isCorrelationAnalysis
       ? !selectedXVariable || !selectedYVariable
       : isRegressionAnalysis
@@ -305,7 +347,12 @@ export function StatisticalAnalysisWorkspace() {
           ? isPairedComparison
             ? !selectedFirstMeasurement || !selectedSecondMeasurement
             : !selectedGroupValue || !selectedGroupingVariable
-          : !selectedVariable) return
+          : isCategoricalAnalysis
+            ? isGoodnessOfFitAnalysis
+              ? !selectedCategoricalVariable
+              : !selectedContingencyRowVariable || !selectedContingencyColumnVariable
+                || selectedContingencyRowVariable === selectedContingencyColumnVariable
+            : !selectedVariable) return
     setError('')
     try {
       const parameters: Readonly<Record<string, AnalysisParameterValue>> = isCorrelationAnalysis
@@ -314,7 +361,11 @@ export function StatisticalAnalysisWorkspace() {
           ? {}
           : isGroupComparisonAnalysis
             ? {}
-            : { percentiles }
+            : isCategoricalAnalysis
+              ? isGoodnessOfFitAnalysis
+                ? { expectedDistribution, equalProportions }
+                : {}
+              : { percentiles }
       const result = analysisRegistry.execute(currentAnalysis.id, {
         dataset,
         variables,
@@ -339,7 +390,7 @@ export function StatisticalAnalysisWorkspace() {
         <section className="empty-state">
           <div className="empty-icon">ƒx</div>
           <h1>Statistical Analysis</h1>
-          <p>Import a dataset or create a spreadsheet to begin analyzing numerical variables.</p>
+          <p>Import a dataset or create a spreadsheet to analyze numerical or categorical variables.</p>
         </section>
       </main>
     )
@@ -504,6 +555,77 @@ export function StatisticalAnalysisWorkspace() {
               </label>
             </>
           )
+        ) : isCategoricalAnalysis ? (
+          isGoodnessOfFitAnalysis ? (
+            <>
+              <label>
+                Categorical variable
+                <select value={selectedCategoricalVariable} onChange={(event) => {
+                  setCategoricalVariable(event.currentTarget.value)
+                  setError('')
+                }} disabled={categoryVariables.length === 0}>
+                  {categoryVariables.length === 0 && <option value="">No categorical variables</option>}
+                  {categoryVariables.map((item) => (
+                    <option value={item.name} key={item.name}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="categorical-equal-toggle">
+                <span>Expected distribution</span>
+                <span className="categorical-checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={equalProportions}
+                    onChange={(event) => {
+                      setEqualProportions(event.currentTarget.checked)
+                      setError('')
+                    }}
+                  />
+                  Equal proportions across listed categories
+                </span>
+              </label>
+              <label className="categorical-distribution-input">
+                {equalProportions ? 'Expected categories (one per line)' : 'Expected proportions (category = probability per line)'}
+                <textarea
+                  value={expectedDistribution}
+                  onChange={(event) => {
+                    setExpectedDistribution(event.currentTarget.value)
+                    setError('')
+                  }}
+                  placeholder={equalProportions ? 'Red\nBlue\nGreen' : 'Red = 0.5\nBlue = 0.3\nGreen = 0.2'}
+                  rows={3}
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <label>
+                Row category
+                <select value={selectedContingencyRowVariable} onChange={(event) => {
+                  setContingencyRowVariable(event.currentTarget.value)
+                  setError('')
+                }} disabled={categoryVariables.length === 0}>
+                  {categoryVariables.length === 0 && <option value="">No categorical variables</option>}
+                  {categoryVariables.map((item) => (
+                    <option value={item.name} key={item.name}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Column category
+                <select value={selectedContingencyColumnVariable} onChange={(event) => {
+                  setContingencyColumnVariable(event.currentTarget.value)
+                  setError('')
+                }} disabled={categoryVariables.length < 2}>
+                  {categoryVariables.filter((item) => item.name !== selectedContingencyRowVariable).length === 0
+                    && <option value="">No other categorical variables</option>}
+                  {categoryVariables.filter((item) => item.name !== selectedContingencyRowVariable).map((item) => (
+                    <option value={item.name} key={item.name}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )
         ) : (
           <>
             <label>
@@ -544,7 +666,12 @@ export function StatisticalAnalysisWorkspace() {
                 ? isPairedComparison
                   ? !selectedFirstMeasurement || !selectedSecondMeasurement || selectedFirstMeasurement === selectedSecondMeasurement
                   : !selectedGroupValue || !selectedGroupingVariable || categoryVariables.length === 0
-                : !selectedVariable}
+                : isCategoricalAnalysis
+                  ? categoryVariables.length === 0 || (isGoodnessOfFitAnalysis
+                    ? !selectedCategoricalVariable
+                    : !selectedContingencyRowVariable || !selectedContingencyColumnVariable
+                      || selectedContingencyRowVariable === selectedContingencyColumnVariable)
+                  : !selectedVariable}
         >
           Run analysis
         </button>
@@ -561,7 +688,15 @@ export function StatisticalAnalysisWorkspace() {
                   : isNonparametricAnalysis
                     ? 'Rank tests compare rank distributions; they do not universally test medians when group shapes differ.'
                     : 'Groups are compared as observed; assumptions are not automatically tested.'
-                : 'Enter unique values from 0 to 100, separated by commas.'}
+                : isCategoricalAnalysis
+                  ? isGoodnessOfFitAnalysis
+                    ? equalProportions
+                      ? 'List every expected category, including categories with zero observed counts; proportions are equal only because you selected this option.'
+                      : 'List every expected category as “category = probability”; probabilities must be non-negative and sum to 1.'
+                    : isFisherExactAnalysis
+                      ? 'Fisher’s exact test is available only for a 2×2 table and is never substituted automatically.'
+                      : 'Complete cases are used; sparse expected frequencies are reported and no categories are merged.'
+                  : 'Enter unique values from 0 to 100, separated by commas.'}
         </span>
       </section>
 
@@ -951,16 +1086,134 @@ export function StatisticalAnalysisWorkspace() {
               <GroupComparisonPlot groups={groupComparisonPlotData} variable={groupComparisonPlotVariable} />
             </section>
           </>
+        ) : currentResult && isCategoricalAnalysis ? (
+          <>
+            <section className="analysis-results-panel categorical-results-panel" aria-label="Categorical analysis results">
+              <div className="analysis-section-heading">
+                <div>
+                  <h3>{currentAnalysis.name}</h3>
+                  <span>{currentResult.summary}</span>
+                </div>
+              </div>
+              <div className="analysis-results-scroll categorical-results-scroll">
+                <dl className="correlation-result-grid categorical-result-grid">
+                  {testStatistic && (
+                    <div>
+                      <dt>{isFisherExactAnalysis ? 'Two-sided exact p-value' : testStatistic.name}</dt>
+                      <dd>{isFisherExactAnalysis
+                        ? formatPValue(testStatistic.pValue ?? testStatistic.value ?? 0)
+                        : formatTestStatistic(testStatistic.value)}</dd>
+                    </div>
+                  )}
+                  {!isFisherExactAnalysis && testStatistic?.pValue !== undefined && (
+                    <div><dt>p-value</dt><dd>{formatPValue(testStatistic.pValue)}</dd></div>
+                  )}
+                  {!isFisherExactAnalysis && testStatistic?.degreesOfFreedom !== undefined && (
+                    <div>
+                      <dt>Degrees of freedom</dt>
+                      <dd>{typeof testStatistic.degreesOfFreedom === 'number'
+                        ? formatValue(testStatistic.degreesOfFreedom)
+                        : `${formatValue(testStatistic.degreesOfFreedom.numerator)}, ${formatValue(testStatistic.degreesOfFreedom.denominator)}`}</dd>
+                    </div>
+                  )}
+                  <div><dt>Complete observations</dt><dd>{sampleSize?.toLocaleString() ?? '0'}</dd></div>
+                  {currentResult.estimates?.map((estimate) => (
+                    <div key={estimate.id}><dt>{estimate.label}</dt><dd>{formatValue(estimate.value)}</dd></div>
+                  ))}
+                  {currentResult.effectSizes?.map((effect) => (
+                    <div key={effect.name}><dt>{effect.name}</dt><dd>{formatValue(effect.value)}</dd></div>
+                  ))}
+                </dl>
+                {currentResult.effectSizes?.map((effect) => (
+                  <p className="group-comparison-effect-note" key={`${effect.name}-definition`}>
+                    <strong>{effect.name}:</strong> {effect.interpretation}
+                  </p>
+                ))}
+                <p className="correlation-causation">
+                  A significant association or goodness-of-fit result does not establish causation.
+                </p>
+                {isFisherExactAnalysis && currentResult.tables?.[1] && (
+                  <div className="regression-tables">
+                    <ResultsTable title="Fisher exact inference and odds ratio" table={currentResult.tables[1]} />
+                  </div>
+                )}
+                {currentResult.tables && currentResult.tables.length > 0 && !isFisherExactAnalysis && (
+                  <div className="regression-tables categorical-result-tables">
+                    {isGoodnessOfFitAnalysis ? (
+                      <ResultsTable title="Observed and expected category frequencies" table={currentResult.tables[0]} maxRows={30} />
+                    ) : (
+                      <>
+                        <ResultsTable title="Observed contingency table" table={currentResult.tables[0]} maxRows={30} maxColumns={15} />
+                        {currentResult.tables[1] && <ResultsTable title="Expected frequencies" table={currentResult.tables[1]} maxRows={30} maxColumns={15} />}
+                        {currentResult.tables[2] && <ResultsTable title="Pearson standardized residuals" table={currentResult.tables[2]} maxRows={30} maxColumns={15} />}
+                        {currentResult.tables[3] && <ResultsTable title="Column totals" table={currentResult.tables[3]} maxRows={30} />}
+                      </>
+                    )}
+                  </div>
+                )}
+                {isFisherExactAnalysis && currentResult.tables?.[2] && (
+                  <div className="regression-tables">
+                    <ResultsTable title="Column margins" table={currentResult.tables[2]} />
+                  </div>
+                )}
+                {currentResult.assumptionChecks && (
+                  <div className="regression-assumptions">
+                    <h4>Assumptions and limitations</h4>
+                    {currentResult.assumptionChecks.map((check) => (
+                      <p key={check.id}><strong>{check.label}:</strong> {check.detail}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {currentResult.warnings && currentResult.warnings.length > 0 && (
+                <ul className="analysis-warnings" aria-label="Analysis warnings">
+                  {currentResult.warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}
+                </ul>
+              )}
+            </section>
+
+            <section className="analysis-visualization-panel" aria-label="Categorical analysis visualization">
+              <div className="analysis-section-heading">
+                <div>
+                  <h3>{isGoodnessOfFitAnalysis ? 'Observed vs expected frequencies' : 'Observed contingency counts'}</h3>
+                  <span>{isGoodnessOfFitAnalysis ? selectedCategoricalVariable : `${selectedContingencyRowVariable} × ${selectedContingencyColumnVariable}`}</span>
+                </div>
+              </div>
+              {currentResult.tables?.[0] && (
+                <CategoricalPlot
+                  table={currentResult.tables[0]}
+                  kind={isGoodnessOfFitAnalysis ? 'goodness-of-fit' : 'contingency'}
+                  variable={isGoodnessOfFitAnalysis ? selectedCategoricalVariable : selectedContingencyColumnVariable}
+                />
+              )}
+            </section>
+          </>
         ) : (
           <section className="analysis-empty-results">
-            <h3>{isGroupComparisonAnalysis
+            <h3>{isCategoricalAnalysis
+              ? categoryVariables.length === 0
+                ? 'No categorical variables found'
+                : isGoodnessOfFitAnalysis
+                  ? 'Ready to test a specified distribution'
+                  : categoryVariables.length > 1 ? 'Ready to test categorical association' : 'Add a second categorical variable'
+              : isGroupComparisonAnalysis
               ? numericVariables.length === 0
                 ? 'No numerical variables found'
                 : isPairedComparison
                   ? numericVariables.length > 1 ? 'Ready to compare paired measurements' : 'Add a second numerical variable'
                   : categoryVariables.length > 0 ? 'Ready to compare groups' : 'No categorical grouping variables found'
               : numericVariables.length ? 'Ready to analyze' : 'No numerical variables found'}</h3>
-            <p>{isGroupComparisonAnalysis
+            <p>{isCategoricalAnalysis
+              ? categoryVariables.length === 0
+                ? 'Mark a text or numeric-coded column as categorical in the Spreadsheet workspace.'
+                : isGoodnessOfFitAnalysis
+                  ? 'List every expected category and its probability, or explicitly select equal proportions.'
+                  : categoryVariables.length > 1
+                    ? isFisherExactAnalysis
+                      ? 'Choose two categorical variables with exactly two observed categories each.'
+                      : 'Choose two categorical variables to view the observed and expected contingency tables.'
+                    : 'Add or mark a second column as categorical to build a contingency table.'
+              : isGroupComparisonAnalysis
               ? isPairedComparison
                 ? numericVariables.length > 1
                   ? `Choose two measurements from matched dataset rows, then run the ${isWilcoxonAnalysis ? 'Wilcoxon signed-rank test' : 'paired-samples t-test'}.`

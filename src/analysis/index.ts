@@ -61,6 +61,22 @@ export {
 export type {
   NonparametricCalculation,
 } from './nonparametricGroupComparison'
+export {
+  calculateChiSquareGoodnessOfFit,
+  calculateChiSquareIndependence,
+  calculateFisherExact2x2,
+  chiSquareGoodnessOfFitAnalysis,
+  chiSquareIndependenceAnalysis,
+  CATEGORICAL_ANALYSIS_IDS,
+  fisherExactAnalysis,
+  normalizeCategoryValue,
+} from './categoricalAnalysis'
+export type {
+  ChiSquareIndependenceCalculation,
+  FisherExactCalculation,
+  GoodnessOfFitCalculation,
+  GoodnessOfFitCategory,
+} from './categoricalAnalysis'
 export { validateAnalysisResult } from './results'
 export {
   createAnalysisValidationResult,

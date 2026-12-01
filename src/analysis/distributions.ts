@@ -9,7 +9,7 @@ const lanczosCoefficients = [
   1.5056327351493116e-7,
 ]
 
-function logGamma(value: number): number {
+export function logGamma(value: number): number {
   if (value < 0.5) {
     return Math.log(Math.PI) - Math.log(Math.sin(Math.PI * value)) - logGamma(1 - value)
   }
