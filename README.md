@@ -58,7 +58,3 @@ npm run build
 ```
 
 `npm test` runs the Vitest suite for data parsing, transformations, spreadsheet operations, analysis, and workspace state. The project also supports standalone runtime validation through the TypeScript runtime-validation workflow.
-
-## Project documentation
-
-- [Product architecture](docs/scatterlab-product-architecture.md)
