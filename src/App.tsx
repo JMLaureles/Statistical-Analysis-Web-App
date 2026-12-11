@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { X } from 'lucide-react'
 import { useAppStore, type WorkspaceTab } from './store'
@@ -12,12 +12,17 @@ import { WorkspaceTabs } from './components/app-shell/WorkspaceTabs'
 import { ScatterWorkspace } from './features/chart-workspace/ScatterWorkspace'
 import { BottomPanel } from './features/chart-workspace/BottomPanel'
 import { SpreadsheetWorkspace } from './features/spreadsheet-workspace/SpreadsheetWorkspace'
-import { StatisticalAnalysisWorkspace } from './features/statistical-analysis/StatisticalAnalysisWorkspace'
+import { CaseStudyWorkspace } from './features/case-study/CaseStudyWorkspace'
+import { SqlWorkspace } from './features/sql-workspace/SqlWorkspace'
+import { DashboardWorkspace } from './features/dashboard-workspace/DashboardWorkspace'
+import { ReportWorkspace } from './features/report-workspace/ReportWorkspace'
+import { TimeSeriesWorkspace } from './features/time-series/TimeSeriesWorkspace'
 import './App.css'
 
 const MemoScatterWorkspace = memo(ScatterWorkspace)
 const MemoSpreadsheetWorkspace = memo(SpreadsheetWorkspace)
 const MemoBottomPanel = memo(BottomPanel)
+const LazyStatisticalAnalysisWorkspace = lazy(async () => ({ default: (await import('./features/statistical-analysis/StatisticalAnalysisWorkspace')).StatisticalAnalysisWorkspace }))
 
 export default function App() {
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -146,6 +151,7 @@ export default function App() {
   }, [])
 
   const handleWorkspaceSelect = useCallback((tab: WorkspaceTab) => {
+    const nextTab = tab === 'cleaning' ? 'spreadsheet' : tab
     if (tab !== 'chart' && workspaceTab === 'chart' && state.dataset) {
       setKeepChartMounted(true)
       setChartSnapshot({
@@ -155,10 +161,10 @@ export default function App() {
         filteredIndices,
       })
     }
-    if (tab === 'spreadsheet') {
+    if (nextTab === 'spreadsheet') {
       window.dispatchEvent(new Event('scatterlab-clear-chart-selection'))
     }
-    setActiveTab(tab)
+    setActiveTab(nextTab)
   }, [deferredSearch, filteredIndices, setActiveTab, state.dataset, state.filters, workspaceTab])
 
   return (
@@ -187,7 +193,7 @@ export default function App() {
       />
       {exportError && <div className="app-error" role="alert">{exportError}<button onClick={() => setExportError('')} aria-label="Dismiss error"><X size={14} /></button></div>}
       <WorkspaceTabs activeTab={workspaceTab} onSelect={handleWorkspaceSelect} />
-      <div className={`app-body${workspaceTab === 'analysis' ? ' analysis-active' : ''}`}>
+      <div className={`app-body${workspaceTab === 'analysis' || workspaceTab === 'sql' || workspaceTab === 'dashboard' || workspaceTab === 'report' || workspaceTab === 'time-series' || workspaceTab === 'case-study' ? ' analysis-active' : ''}`}>
         <AppSidebar />
         <ResizeHandle
           orientation="vertical"
@@ -229,8 +235,15 @@ export default function App() {
         )}
         {workspaceTab === 'spreadsheet' && <MemoSpreadsheetWorkspace />}
         <div className="main-column" style={{ display: workspaceTab === 'analysis' ? undefined : 'none' }}>
-          <StatisticalAnalysisWorkspace />
+          <Suspense fallback={<div className="workspace-loading" role="status">Loading statistical analysis…</div>}><LazyStatisticalAnalysisWorkspace /></Suspense>
         </div>
+        <div className="main-column" style={{ display: workspaceTab === 'case-study' ? undefined : 'none' }}>
+          <CaseStudyWorkspace onOpenWorkspace={setActiveTab} />
+        </div>
+        <div className="main-column" style={{ display: workspaceTab === 'sql' ? undefined : 'none' }}><SqlWorkspace /></div>
+        <div className="main-column" style={{ display: workspaceTab === 'dashboard' ? undefined : 'none' }}><DashboardWorkspace /></div>
+        <div className="main-column" style={{ display: workspaceTab === 'report' ? undefined : 'none' }}><ReportWorkspace /></div>
+        <div className="main-column" style={{ display: workspaceTab === 'time-series' ? undefined : 'none' }}><TimeSeriesWorkspace /></div>
       </div>
       <ImportDialog
         open={dialogOpen}

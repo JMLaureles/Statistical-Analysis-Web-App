@@ -24,7 +24,7 @@ describe('workspace history', () => {
     store.undo('spreadsheet')
 
     expect(useAppStore.getState().dataset?.rows).toBe(importedRows)
-    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [], analysis: [] })
+    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [], analysis: [], sql: [], cleaning: [], dashboard: [], report: [], 'time-series': [], 'case-study': [] })
   })
 
   it('supports an independent analysis workspace history', () => {
@@ -45,10 +45,26 @@ describe('workspace history', () => {
     const imported = sampleDataset()
     store.setDataset(imported)
 
-    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [], analysis: [] })
+    expect(useAppStore.getState().undoStack).toEqual({ chart: [], spreadsheet: [], analysis: [], sql: [], cleaning: [], dashboard: [], report: [], 'time-series': [], 'case-study': [] })
     store.undo('chart')
     store.undo('spreadsheet')
     expect(useAppStore.getState().dataset).toBe(imported)
+  })
+
+  it('keeps an immutable raw baseline separate from working edits', () => {
+    const store = useAppStore.getState()
+
+    store.updateCell(0, 'Name', 'Alicia')
+
+    expect(useAppStore.getState().dataset?.rows[0].Name).toBe('Alicia')
+    expect(useAppStore.getState().rawDataset?.rows[0].Name).toBe('Alice')
+    expect(useAppStore.getState().rawDataset?.rows).not.toBe(useAppStore.getState().dataset?.rows)
+
+    store.resetWorkingDataset()
+
+    expect(useAppStore.getState().dataset?.rows[0].Name).toBe('Alice')
+    expect(useAppStore.getState().rawDataset?.rows[0].Name).toBe('Alice')
+    expect(useAppStore.getState().transformations).toEqual([])
   })
 
   it('keeps chart and spreadsheet edits isolated when undoing and redoing', () => {

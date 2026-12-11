@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
   BarChart3, ClipboardPaste, Download, Eye, EyeOff,
@@ -8,6 +8,7 @@ import { useAppStore } from '../../store'
 import type { Dataset } from '../../types'
 import { getGroupColor, naturalCompare, scalePointSizes } from '../../utils/chart'
 import { ResizeHandle } from '../../components/common/ResizeHandle'
+import { LazyPlot } from '../../components/common/LazyPlot'
 
 const shapes = ['circle', 'square', 'diamond', 'triangle-up', 'cross', 'star']
 
@@ -28,13 +29,6 @@ type PlotSelectionOutline = {
   opacity?: number
 }
 
-const Plot = lazy(async () => {
-  const [factoryModule, plotlyModule] = await Promise.all([
-    import('react-plotly.js/factory'),
-    import('plotly.js-gl2d-dist-min'),
-  ])
-  return { default: factoryModule.default(plotlyModule.default) }
-})
 const plotConfig = {
   responsive: true,
   scrollZoom: true,
@@ -571,7 +565,7 @@ export function ScatterWorkspace({
           }}
         >
           <Suspense fallback={<div className="plot-loading">Loading chart…</div>}>
-            <Plot
+            <LazyPlot
               data={visibleTraces as Plotly.Data[]}
               layout={plotLayout}
               config={plotConfig}

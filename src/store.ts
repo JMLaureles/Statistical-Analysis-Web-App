@@ -1,10 +1,19 @@
 import { create } from 'zustand'
 import type { DataFilter, Dataset } from './types'
 import { detectVariable, isMissing } from './utils/data'
+import { cloneDataset } from './domain/datasets/snapshots'
+import type { TransformationStep } from './domain/transformations/types'
+import type { CaseStudyProgress } from './domain/projects/types'
+import { applyTransformation } from './domain/transformations/applyTransformation'
+import { replayTransformations } from './domain/transformations/applyTransformation'
 
 export interface AppState {
   activeTab: WorkspaceTab
   dataset: Dataset | null
+  caseStudyProgress: CaseStudyProgress | null
+  /** Immutable import baseline. `dataset` remains the current working copy. */
+  rawDataset: Dataset | null
+  transformations: TransformationStep[]
   xVar: string
   yVar: string
   groupVar: string
@@ -34,6 +43,11 @@ export interface AppState {
   historySelection: SpreadsheetCellPosition | null
   setActiveTab: (tab: WorkspaceTab) => void
   setDataset: (dataset: Dataset) => void
+  setCaseStudyProgress: (progress: CaseStudyProgress | null) => void
+  resetWorkingDataset: () => void
+  replayTransformations: () => void
+  setTransformations: (steps: TransformationStep[]) => void
+  applyTransformation: (step: TransformationStep) => void
   setXVar: (value: string) => void
   setYVar: (value: string) => void
   setGroupVar: (value: string) => void
@@ -76,7 +90,7 @@ export interface AppState {
   deleteColumn: (columnIndex: number) => void
 }
 
-export type WorkspaceTab = 'chart' | 'spreadsheet' | 'analysis'
+export type WorkspaceTab = 'chart' | 'spreadsheet' | 'analysis' | 'sql' | 'cleaning' | 'dashboard' | 'report' | 'time-series' | 'case-study'
 
 type HistoryStateKey =
   | 'dataset' | 'xVar' | 'yVar' | 'groupVar' | 'labelVar' | 'sizeVar' | 'shapeVar'
@@ -107,7 +121,7 @@ function snapshotFields(state: AppState, fields: Partial<AppState>): HistorySnap
 }
 
 function emptyHistory(): HistoryStacks {
-  return { chart: [], spreadsheet: [], analysis: [] }
+  return { chart: [], spreadsheet: [], analysis: [], sql: [], cleaning: [], dashboard: [], report: [], 'time-series': [], 'case-study': [] }
 }
 
 function refreshVariable(variable: Dataset['variables'][number], rows: Dataset['rows']) {
@@ -178,6 +192,9 @@ export const useAppStore = create<AppState>((set, get) => {
   return ({
   activeTab: 'chart',
   dataset: null,
+  caseStudyProgress: null,
+  rawDataset: null,
+  transformations: [],
   xVar: '',
   yVar: '',
   groupVar: '',
@@ -202,15 +219,19 @@ export const useAppStore = create<AppState>((set, get) => {
   chartSplit: 58,
   undoStack: emptyHistory(),
   redoStack: emptyHistory(),
-  undoKey: { chart: null, spreadsheet: null, analysis: null },
-  undoAt: { chart: 0, spreadsheet: 0, analysis: 0 },
+  undoKey: { chart: null, spreadsheet: null, analysis: null, sql: null, cleaning: null, dashboard: null, report: null, 'time-series': null, 'case-study': null },
+  undoAt: { chart: 0, spreadsheet: 0, analysis: 0, sql: 0, cleaning: 0, dashboard: 0, report: 0, 'time-series': 0, 'case-study': 0 },
   historySelection: null,
   setActiveTab: (activeTab) => set({ activeTab }),
+  setCaseStudyProgress: (caseStudyProgress) => set({ caseStudyProgress }),
   setDataset: (dataset) => {
     const numeric = dataset.variables.filter((variable) => variable.type === 'number')
     const categorical = dataset.variables.filter((variable) => variable.type === 'category')
     set({
       dataset,
+      caseStudyProgress: null,
+      rawDataset: cloneDataset(dataset),
+      transformations: [],
       xVar: numeric[0]?.name ?? '',
       yVar: numeric[1]?.name ?? '',
       groupVar: categorical[0]?.name ?? '',
@@ -228,11 +249,23 @@ export const useAppStore = create<AppState>((set, get) => {
       columnWidths: {},
       undoStack: emptyHistory(),
       redoStack: emptyHistory(),
-      undoKey: { chart: null, spreadsheet: null, analysis: null },
-      undoAt: { chart: 0, spreadsheet: 0, analysis: 0 },
+      undoKey: { chart: null, spreadsheet: null, analysis: null, sql: null, cleaning: null, dashboard: null, report: null, 'time-series': null, 'case-study': null },
+      undoAt: { chart: 0, spreadsheet: 0, analysis: 0, sql: 0, cleaning: 0, dashboard: 0, report: 0, 'time-series': 0, 'case-study': 0 },
       historySelection: null,
     })
   },
+  resetWorkingDataset: () => {
+    const rawDataset = get().rawDataset
+    if (!rawDataset) return
+    set({ dataset: cloneDataset(rawDataset), transformations: [] })
+  },
+  replayTransformations: () => set((state) => state.rawDataset ? ({ dataset: replayTransformations(state.rawDataset, state.transformations) }) : state),
+  setTransformations: (transformations) => set({ transformations: [...transformations] }),
+  applyTransformation: (step) => set((state) => {
+    if (!state.dataset) return state
+    const dataset = applyTransformation(state.dataset, step)
+    return { dataset, transformations: [...state.transformations, step] }
+  }),
   setXVar: (value) => commit(get().activeTab, () => ({ xVar: value }), 'x-axis'),
   setYVar: (value) => commit(get().activeTab, () => ({ yVar: value }), 'y-axis'),
   setGroupVar: (value) => commit(get().activeTab, () => ({ groupVar: value }), 'group-variable'),
