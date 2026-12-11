@@ -4,5 +4,5 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base: '/Statistical-Analysis-Web-App/',
+  base: process.env.VERCEL ? '/' : '/Statistical-Analysis-Web-App/',
 })
